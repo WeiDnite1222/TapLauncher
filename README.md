@@ -35,6 +35,13 @@ cd TestLauncher
 uv sync
 ```
 
+macOS 27 and later require PySide6 >= 6.12.0. Startup and macOS builds
+check this requirement before loading Qt. To upgrade an older locked version:
+```bash
+uv lock --upgrade-package 'pyside6>=6.12.0'
+uv sync
+```
+
 3. Run the launcher
 > The launcher provide `--work-dir` argument to change the working directory. (If not provided, the launcher will use the application directory)
 ```bash

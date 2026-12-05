@@ -66,6 +66,7 @@ build_command=(
 if "$dry_run"; then
     printf 'Working directory: %s\n' "$project_dir"
     printf '%s\n' 'uv sync --group build'
+    printf '%s\n' 'uv run --no-sync python runtime_requirements.py'
     printf '%q ' "${build_command[@]}"
     printf '\n'
     exit 0
@@ -77,6 +78,7 @@ if ! xcrun --find clang >/dev/null 2>&1; then
 fi
 
 uv sync --group build
+uv run --no-sync python runtime_requirements.py
 "${build_command[@]}"
 
 app_path="$project_dir/build/TapLauncher.app"

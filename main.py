@@ -24,6 +24,10 @@ import argparse
 import logging
 from pathlib import Path
 
+from runtime_requirements import check_pyside6_version
+
+check_pyside6_version()
+
 from PySide6.QtWidgets import QApplication, QMainWindow
 from platformdirs import (
     user_data_dir,
