@@ -14,12 +14,12 @@ from pathlib import Path
 import keyring
 from PySide6.QtCore import QObject, Signal, QThread, QTimer, QSize, Qt, Slot
 from PySide6.QtGui import QPixmap, QImage
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QMessageBox
 from keyring.errors import KeyringError, PasswordDeleteError
 
 from constant import LAUNCHER_NAME, CLIENT_ID, ACCESS_TOKEN_KEYWORD, REFRESH_TOKEN_KEYWORD, SYSTEM_KEYRING_KEYWORD
 from core_lib.common.exception import AccountException, AccountLoadException, AccountSaveException, LauncherException, \
-    ThirdPartyAPIException, AuthenticationSessionException, AuthenticationException
+    ThirdPartyAPIException
 from core_lib.game.account import (
     Account,
     convert_account_data_to_object,
@@ -39,7 +39,7 @@ from core_lib.game.account import (
 from core_lib.game.authentication import get_xbox_token_and_user_hash, get_microsoft_token, get_xsts_token, \
     get_minecraft_access_token, get_account_entitlements, get_minecraft_profile, has_minecraft_license, \
     get_device_code, refresh_microsoft_token, is_access_token_valid, get_xbox_xuid
-from core_lib.game.third_party import get_minecraft_head
+from core_lib.third_party.mcheads import get_minecraft_head
 from core_lib.qt.hack import data_url_to_qt_image
 from manager.settings_models import AccountSettings
 from manager.widgets import AskForRequest, SignalTransferItem
