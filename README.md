@@ -25,9 +25,11 @@
 ### Installation
 
 1. Clone the project :
+> [!IMPORTANT]
+> The argument "--recurse-submodules" is required to clone the submodules.
 ```bash
-git clone https://repo.weispace.net/wei/Launcher.git TestLauncher
-cd TestLauncher
+git clone --recurse-submodules https://repo.weispace.net/wei/Launcher.git TapLauncher
+cd TapLauncher
 ```
 
 2. Sync required packages :
@@ -47,6 +49,14 @@ uv sync
 ```bash
 uv run python main.py
 uv run python main.py --work-dir path_to_work_dir # With custom working directory
+```
+
+#### Extra: Update the project
+> [!IMPORTANT]
+> Remember to update the submodules. Launcher may not work properly if you forget to update them.
+```bash
+git pull
+git submodule update --init --recursive
 ```
 
 ### Build the project
