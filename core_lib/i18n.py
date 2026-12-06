@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
+logger = logging.getLogger("CoreLib")
 
 SUPPORTED_LANGUAGES = ("en", "zh-TW")
 
@@ -53,6 +55,9 @@ class TranslationManager(QObject):
             self.language_changed.emit(language)
 
     def translate(self, key: str, /, **values: Any) -> str:
+        if key not in self._catalog:
+            logger.warning("Missing translation for key: %s", key)
+
         text = self._catalog.get(key, key)
 
         if text == "<ORIGINAL>":

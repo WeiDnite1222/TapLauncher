@@ -1,4 +1,11 @@
 {
+  "Search": "Search",
+  "Previous": "Previous",
+  "Next": "Next",
+  "Homepage": "Homepage",
+  "Changelog": "Changelog",
+  "Official News": "Official News",
+  "Guide": "Guide",
   "Settings Error": "Settings Error",
   "Open game log when launching": "Open game log when launching",
   "After game launch": "After game launch",

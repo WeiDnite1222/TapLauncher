@@ -162,7 +162,7 @@ class Launcher(QApplication, LauncherObject):
         icon = self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning)
         if not path.exists() or not path.is_file():
             messagebox.error(
-                self.main_window,
+                getattr(self, "main_window", None),
                 self.tr_text("Resource Error"),
                 self.tr_text("Missing icon file: {path}", path=path)
             )

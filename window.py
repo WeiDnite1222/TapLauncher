@@ -18,6 +18,7 @@ from manager.settings_models import PageBarSettings
 from manager.widgets import AskForRequest, SelectPathRequest
 from pages.account import AccountPage
 from pages.create_profile  import CreateProfilePage
+from pages.home import Homepage
 from pages.launch_profile import LaunchProfilePage
 from pages.manage_profile import ManageProfilePage
 from pages.test import TestPage
@@ -196,15 +197,18 @@ class LauncherMainWindow(QMainWindow):
         self.download_dialog.setWindowTitle(self.app.tr_text("Downloads"))
 
         # Homepage
-        self.home_page = QWidget()
-        self.home_layout = QVBoxLayout(self.home_page)
-        self.home_layout.addStretch()
-        self.home_layout.addWidget(self.icon_label, alignment=Qt.AlignmentFlag.AlignCenter)
-        self.home_layout.addWidget(self.dev_info_box, alignment=Qt.AlignmentFlag.AlignHCenter)
-        self.home_layout.addWidget(self.dev_info_2, alignment=Qt.AlignmentFlag.AlignHCenter)
-        self.home_layout.addWidget(self.version_label, alignment=Qt.AlignmentFlag.AlignHCenter)
-        self.home_layout.addWidget(self.repo_url_label, alignment=Qt.AlignmentFlag.AlignHCenter)
-        self.home_layout.addStretch()
+        if not self.app.debug:
+            self.home_page = QWidget()
+            self.home_layout = QVBoxLayout(self.home_page)
+            self.home_layout.addStretch()
+            self.home_layout.addWidget(self.icon_label, alignment=Qt.AlignmentFlag.AlignCenter)
+            self.home_layout.addWidget(self.dev_info_box, alignment=Qt.AlignmentFlag.AlignHCenter)
+            self.home_layout.addWidget(self.dev_info_2, alignment=Qt.AlignmentFlag.AlignHCenter)
+            self.home_layout.addWidget(self.version_label, alignment=Qt.AlignmentFlag.AlignHCenter)
+            self.home_layout.addWidget(self.repo_url_label, alignment=Qt.AlignmentFlag.AlignHCenter)
+            self.home_layout.addStretch()
+        else:
+            self.home_page = Homepage(app=self.app)
 
         if self.app.debug:
             # test page

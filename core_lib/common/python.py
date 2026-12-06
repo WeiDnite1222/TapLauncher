@@ -1,4 +1,5 @@
 import ast
+from urllib.parse import urlparse
 
 
 def is_function_in_file(file_path, function_name) -> tuple[bool, bool]:
@@ -20,3 +21,14 @@ def is_function_in_file(file_path, function_name) -> tuple[bool, bool]:
         return True, False
     except (FileNotFoundError, SyntaxError):
         return False, False
+
+def is_valid_url(url: str, allowed_schemes: tuple[str, ...] = ("http", "https")) -> bool:
+    try:
+        result = urlparse(url)
+        return all([
+            result.scheme in allowed_schemes,
+            result.netloc,
+            "." in result.netloc
+        ])
+    except ValueError:
+        return False

@@ -1,4 +1,11 @@
 {
+  "Search": "搜尋",
+  "Previous": "上一頁",
+  "Next": "下一頁",
+  "Homepage": "首頁",
+  "Changelog": "變更日誌",
+  "Official News": "官方新聞",
+  "Guide": "指南",
   "Settings Error": "設定錯誤",
   "Open game log when launching": "啟動遊戲時開啟日誌",
   "After game launch": "遊戲啟動後",

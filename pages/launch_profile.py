@@ -5,7 +5,7 @@ from PySide6.QtGui import QIcon, QMouseEvent, QHideEvent, QPixmap, QPainter
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QHBoxLayout, QPushButton, QScrollArea, QFrame,
                                QSizePolicy, QApplication)
 
-from core_lib.qt.item_button import ItemButton
+from core_lib.qt.widgets import ItemButton
 from manager.game import LaunchManager, LaunchResult
 from core_lib.game.version_info import LATEST_VERSION_ALIASES
 from manager.profile import ProfileSummary, LaunchProfile, ProfileManager, _profile_icon

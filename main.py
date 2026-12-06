@@ -2,6 +2,7 @@
 # so the same configuration can be used for both standalone and onefile builds.
 # nuitka-project: --enable-plugin=pyside6
 # nuitka-project: --include-data-dir={MAIN_DIRECTORY}/resources=resources
+# nuitka-project: --include-data-files={MAIN_DIRECTORY}/pyproject.toml=pyproject.toml
 # nuitka-project: --output-dir={MAIN_DIRECTORY}/build
 # nuitka-project: --output-filename=launcher
 # nuitka-project: --product-name=TapLauncher
@@ -121,7 +122,8 @@ def main():
     logging.basicConfig(format=DEFAULT_FORMAT, datefmt=DEFAULT_DATE_FORMAT, level=level)
 
     # Start (the real) launcher
-    app = Launcher(logger, capture_handler, custom_game_dir=game_dir, debug=debug)
+    app = Launcher(logger, capture_handler,
+                   custom_game_dir=game_dir, debug=debug)
     sys.exit(app.exec())
 
 

@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from core_lib.qt.hack import base64_to_qicon, prepare_profile_icon
-from core_lib.qt.item_button import ItemButton
+from core_lib.qt.widgets import ItemButton
 from manager.profile import ProfileDetail, ProfileManager, ProfileSummary, UpdateProfileRequest, _profile_icon
 from manager.game import AvailableVersion
 from pages.add_modded_version import AddModdedVersionDialog

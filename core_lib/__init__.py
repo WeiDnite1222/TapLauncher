@@ -1,4 +1,4 @@
-__version__ = '0.1.9'
+__version__ = '0.2.0'
 __description__ = """
 A library for Python-based block game launcher.
 
@@ -326,9 +326,7 @@ from .qt.hack import (
     data_url_to_qt_image,
 )
 
-from .qt.item_button import (
-    ItemButton,
-)
+from .qt.widgets import ItemButton
 
 from .qt.messagebox import (
     create_messagebox,
