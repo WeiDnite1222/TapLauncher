@@ -103,6 +103,7 @@ class Launcher(QApplication, LauncherObject):
         self.i18n = TranslationManager(
             self.resources_dir / "translations",
             general.language,
+            use_for_core=True,
         )
 
         self.apply_theme()

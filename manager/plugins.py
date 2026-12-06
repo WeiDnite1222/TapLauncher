@@ -238,7 +238,7 @@ class PluginManager(QObject):
             "error": details,
         })
 
-    def load_plugins_from_path(self, plugins_dir: Path):
+    def load_plugins_from_path(self, plugins_dir: Path, is_internal: bool=False):
         try:
             plugins = [d for d in plugins_dir.iterdir() if d.is_dir()]
         except FileNotFoundError:
@@ -259,6 +259,7 @@ class PluginManager(QObject):
     def load_plugins(self):
         if self._updating_plugin_state:
             return
+
         try:
             settings = self.app.settings_manager.get("plugins", PluginSettings)
             enabled_ids = set(settings.enabled)
@@ -276,11 +277,13 @@ class PluginManager(QObject):
             return
 
         self.plugins.clear()
-        self.load_plugins_from_path(internal_dir)
+        self.load_plugins_from_path(internal_dir, is_internal=True)
         self.load_plugins_from_path(plugins_dir)
+
         for plugin in self.plugins:
             if f"{plugin.group}:{plugin.id}" in enabled_ids:
                 self.enable_plugin(plugin)
+
         self.signals.plugins_loaded.emit()
 
     def _init_plugin_entry(self, plugin: Plugin) -> bool:

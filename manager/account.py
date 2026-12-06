@@ -10,16 +10,17 @@ import datetime
 import queue
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import keyring
 from PySide6.QtCore import QObject, Signal, QThread, QTimer, QSize, Qt, Slot
 from PySide6.QtGui import QPixmap, QImage
-from PySide6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QMessageBox
 from keyring.errors import KeyringError, PasswordDeleteError
 
 from constant import LAUNCHER_NAME, CLIENT_ID, ACCESS_TOKEN_KEYWORD, REFRESH_TOKEN_KEYWORD, SYSTEM_KEYRING_KEYWORD
 from core_lib.common.exception import AccountException, AccountLoadException, AccountSaveException, LauncherException, \
-    ThirdPartyAPIException, AuthenticationSessionException, AuthenticationException
+    ThirdPartyAPIException
 from core_lib.game.account import (
     Account,
     convert_account_data_to_object,
@@ -38,14 +39,21 @@ from core_lib.game.account import (
 )
 from core_lib.game.authentication import get_xbox_token_and_user_hash, get_microsoft_token, get_xsts_token, \
     get_minecraft_access_token, get_account_entitlements, get_minecraft_profile, has_minecraft_license, \
-    get_device_code, refresh_microsoft_token, is_access_token_valid, get_xbox_xuid
-from core_lib.game.third_party import get_minecraft_head
+    get_device_code, refresh_microsoft_token, is_access_token_valid, get_xbox_xuid, MSAuthenticationErrorSuggestions, \
+    MS_HTTP_ERROR_SUGGESTIONS, MS_SERVER_ERROR_SUGGESTIONS, XSTS_ERROR_SUGGESTIONS
+from core_lib.third_party.mcheads import get_minecraft_head
 from core_lib.qt.hack import data_url_to_qt_image
 from manager.settings_models import AccountSettings
 from manager.widgets import AskForRequest, SignalTransferItem
 
 DEFAULT_ACCOUNT_RELATIVE_PATH = Path("accounts.json")
 SERVICE_NAME = f"{LAUNCHER_NAME} Account Manager"
+
+MS_AUTH_ERROR_SUGGESTIONS_MAP = {
+    "xsts_error": "${XSTS_ERROR_SUGGESTIONS}",
+    "http_error": "${MS_HTTP_ERROR_SUGGESTIONS}",
+    "server_error": "${MS_SERVER_ERROR_SUGGESTIONS}",
+}
 
 @dataclass(frozen=True)
 class AccountSummary:
@@ -200,7 +208,7 @@ class AccountManager(QObject):
         self._refresh_thread: QThread | None = None
         self._refresh_worker: TokenRefreshWorker | None = None
         self._refresh_account_id: str | None = None
-        self._refresh_queue: list[str] = []
+        self._refresh_queue: dict[str, dict[str, Any]] = {}
         self._refresh_queue_active = False
 
         # Account head downloads. Keep thread and worker references alive until
@@ -814,7 +822,7 @@ class AccountManager(QObject):
         return self.save()
 
     #
-    # Secret Data Store, Get (e.g. refresh token, access token)
+    # Secret Data Store, Get (e.g., refresh token, access token)
     #
     @staticmethod
     def get_token_full_name(account_id: str, token_type: str) -> str:
@@ -1086,7 +1094,31 @@ class AccountManager(QObject):
 
             account_ids.append(account.id)
 
-        return self._queue_token_refreshes(account_ids) > 0
+        return self._queue_token_refreshes(account_ids, silent=True) > 0
+
+    def _build_auth_error_translations(self) -> MSAuthenticationErrorSuggestions:
+        """
+        Update translations for authentication error suggestions
+        :return:
+        """
+        suggestions = MSAuthenticationErrorSuggestions(
+            xsts_error=XSTS_ERROR_SUGGESTIONS.copy(),
+            http_error=MS_HTTP_ERROR_SUGGESTIONS.copy(),
+            server_error=MS_SERVER_ERROR_SUGGESTIONS.copy(),
+        )
+
+        for key, tr_key in MS_AUTH_ERROR_SUGGESTIONS_MAP.items():
+            messages = getattr(suggestions, key)
+            for code, text in self.app.i18n.translate_mapping(tr_key).items():
+                if text == "<ORIGINAL>":
+                    continue
+                if key == "server_error":
+                    messages[code] = text
+                elif code.isascii() and code.isdecimal():
+                    # ms_http_error and xsts_error use integer key
+                    messages[int(code)] = text
+
+        return suggestions
 
     def refresh_all_tokens(self) -> int:
         """Queue a refresh attempt for every Microsoft account."""
@@ -1094,9 +1126,8 @@ class AccountManager(QObject):
             return 0
 
         return self._queue_token_refreshes(
-            summary.id
-            for summary in self.list_accounts()
-            if summary.account_type == "msa"
+            (summary.id for summary in self.list_accounts() if summary.account_type == "msa"),
+            silent=False,
         )
 
     def refresh_account_token(self, account_id: str) -> bool:
@@ -1108,19 +1139,28 @@ class AccountManager(QObject):
         if account is None or account.account_type != "msa":
             return False
 
-        return self._queue_token_refreshes((account_id,)) > 0
+        return self._queue_token_refreshes((account_id,), silent=False) > 0
 
-    def _queue_token_refreshes(self, account_ids) -> int:
-        queued_ids = set(self._refresh_queue)
-        if self._refresh_account_id is not None:
-            queued_ids.add(self._refresh_account_id)
-
+    def _queue_token_refreshes(self, account_ids, *, silent: bool = True) -> int:
+        """
+        Add multiple accounts into the token refresh queue
+        :param account_ids:
+        :param silent: Make errors silent
+        :return:
+        """
         added = 0
         for account_id in account_ids:
-            if account_id in queued_ids:
+            if account_id == self._refresh_account_id:
+                if not silent and self._refresh_worker is not None:
+                    self._refresh_worker.silent = False
                 continue
-            self._refresh_queue.append(account_id)
-            queued_ids.add(account_id)
+            if account_id in self._refresh_queue:
+                if not silent:
+                    self._refresh_queue[account_id]["silent"] = False
+                continue
+            self._refresh_queue[account_id] = {
+                "silent": silent
+            }
             added += 1
 
         if added:
@@ -1134,7 +1174,8 @@ class AccountManager(QObject):
             return
 
         while self._refresh_queue:
-            account_id = self._refresh_queue.pop(0)
+            account_id = next(iter(self._refresh_queue))
+            silent = self._refresh_queue.pop(account_id)["silent"]
             if not self.contains(account_id):
                 continue
 
@@ -1148,12 +1189,16 @@ class AccountManager(QObject):
                 account_id,
             )
             if not refresh_token:
-                self._token_refresh_failed(account_id, "Refresh token is missing")
+                self._token_refresh_failed(account_id, "Refresh token is missing", silent=silent)
                 continue
 
             self._refresh_account_id = account_id
             self._refresh_thread = QThread(self)
-            self._refresh_worker = TokenRefreshWorker(account_id, refresh_token, self.get_client_id())
+            self._refresh_worker = TokenRefreshWorker(
+                account_id, refresh_token, self.get_client_id(),
+                ms_error_suggestions=self._build_auth_error_translations(),
+                silent=silent,
+            )
             self._refresh_worker.moveToThread(self._refresh_thread)
             self._refresh_thread.started.connect(self._refresh_worker.run)
             self._refresh_worker.succeeded.connect(self._token_refresh_succeeded)
@@ -1186,11 +1231,17 @@ class AccountManager(QObject):
             self.app.logger.info("Refreshed token for account %s", account_id)
             self.token_refreshed.emit(account_id)
         else:
-            self._token_refresh_failed(account_id, "Unable to persist refreshed credentials")
+            self._token_refresh_failed(account_id, "Unable to persist refreshed credentials", silent=True)
 
-    def _token_refresh_failed(self, account_id: str, message: str) -> None:
+    @Slot(str, str)
+    def _token_refresh_failed(self, account_id: str, message: str, *, silent: bool | None = None) -> None:
         self.app.logger.warning("Unable to refresh token for account %s: %s", account_id, message)
         self.token_refresh_failed.emit(account_id, message)
+        if silent is None:
+            worker = self._refresh_worker
+            silent = worker is None or worker.account_id != account_id or worker.silent
+        if not silent:
+            self.widget_manager.signal.show_error_message.emit(message)
 
     def _token_refresh_finished(self) -> None:
         thread = self._refresh_thread
@@ -1227,7 +1278,7 @@ class AccountManager(QObject):
 
         # Create login worker and run it in outer thread
         self.login_thread = QThread(self)
-        self.login_worker = LoginWorker(client_id)
+        self.login_worker = LoginWorker(client_id, ms_error_suggestions=self._build_auth_error_translations())
         self.login_worker.moveToThread(self.login_thread)
 
         self.login_worker.device_code_ready.connect(
@@ -1533,21 +1584,23 @@ class LoginWorker(QObject):
     finished = Signal()
     progress_changed = Signal(int, str, bool)
 
-    def __init__(self, client_id: str):
+    def __init__(self, client_id: str, *, ms_error_suggestions: MSAuthenticationErrorSuggestions | None = None):
         super().__init__()
         self.client_id = client_id
+        self.ms_error_suggestions = ms_error_suggestions
         self._cancelled = False
 
     def cancel(self):
         self._cancelled = True
 
     def run(self):
+        auth_kwargs = {} if self.ms_error_suggestions is None else {"error_suggestions": self.ms_error_suggestions}
         try:
             self.progress_changed.emit(
                 5, "Requesting a Microsoft sign-in code...", False
             )
             # Get device code
-            device_code, device = get_device_code(self.client_id)
+            device_code, device = get_device_code(self.client_id, **auth_kwargs)
             self.device_code_ready.emit(device)
 
             self.progress_changed.emit(
@@ -1560,24 +1613,25 @@ class LoginWorker(QObject):
                 interval=device.get("interval", 5),
                 expires_in=device.get("expires_in", 900),
                 cancelled=lambda: self._cancelled,
+                **auth_kwargs,
             )
             self.progress_changed.emit(35, "Got microsoft token.", False)
 
             self.progress_changed.emit(50, "Get xbox token...", False)
-            xbox_token, user_hash, _ = get_xbox_token_and_user_hash(microsoft_access_token)
+            xbox_token, user_hash, _ = get_xbox_token_and_user_hash(microsoft_access_token, **auth_kwargs)
 
             self.progress_changed.emit(65, "Getting XSTS token...", False)
-            xsts_token, xsts_data = get_xsts_token(xbox_token)
-            xuid = get_xbox_xuid(xbox_token, user_hash, xsts_data)
+            xsts_token, xsts_data = get_xsts_token(xbox_token, **auth_kwargs)
+            xuid = get_xbox_xuid(xbox_token, user_hash, xsts_data, **auth_kwargs)
 
             self.progress_changed.emit(75, "Getting minecraft access token...", False)
-            minecraft_access_token, minecraft = get_minecraft_access_token(user_hash, xsts_token)
+            minecraft_access_token, minecraft = get_minecraft_access_token(user_hash, xsts_token, **auth_kwargs)
 
             self.progress_changed.emit(80, "Fetching minecraft entitlements...", False)
-            entitlements = get_account_entitlements(minecraft_access_token)
+            entitlements = get_account_entitlements(minecraft_access_token, **auth_kwargs)
 
             self.progress_changed.emit(90, "Fetching minecraft profile...", False)
-            profile = get_minecraft_profile(minecraft_access_token)
+            profile = get_minecraft_profile(minecraft_access_token, **auth_kwargs)
 
             # convert expire value
             now = datetime.datetime.now(datetime.timezone.utc)
@@ -1623,21 +1677,27 @@ class TokenRefreshWorker(QObject):
     failed = Signal(str, str)
     finished = Signal()
 
-    def __init__(self, account_id: str, refresh_token: str, client_id: str):
+    def __init__(self, account_id: str, refresh_token: str,
+                 client_id: str, *,
+                 ms_error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+                 silent: bool = True):
         super().__init__()
         self.account_id = account_id
         self.refresh_token = refresh_token
         self.client_id = client_id
+        self.ms_error_suggestions = ms_error_suggestions
+        self.silent = silent
 
     def run(self) -> None:
+        auth_kwargs = {} if self.ms_error_suggestions is None else {"error_suggestions": self.ms_error_suggestions}
         try:
             microsoft_token, refresh_token, microsoft = refresh_microsoft_token(
-                self.client_id, self.refresh_token
+                self.client_id, self.refresh_token, **auth_kwargs,
             )
-            xbox_token, user_hash, _ = get_xbox_token_and_user_hash(microsoft_token)
-            xsts_token, xsts_data = get_xsts_token(xbox_token)
-            xuid = get_xbox_xuid(xbox_token, user_hash, xsts_data)
-            minecraft_token, minecraft = get_minecraft_access_token(user_hash, xsts_token)
+            xbox_token, user_hash, _ = get_xbox_token_and_user_hash(microsoft_token, **auth_kwargs)
+            xsts_token, xsts_data = get_xsts_token(xbox_token, **auth_kwargs)
+            xuid = get_xbox_xuid(xbox_token, user_hash, xsts_data, **auth_kwargs)
+            minecraft_token, minecraft = get_minecraft_access_token(user_hash, xsts_token, **auth_kwargs)
 
             now = datetime.datetime.now(datetime.timezone.utc)
             try:
