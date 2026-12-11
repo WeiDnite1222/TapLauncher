@@ -713,8 +713,12 @@ class TestPage(QWidget):
                 launch_account: LaunchAccount | None = self.app.account_manager.get_launch_account()
 
                 if not launch_account:
-                    raise RuntimeError("Select a usage account in account page before use online launch.")
-
+                    self.widget_mgr.signal.show_error_message.emit(
+                        " Select an usage account in account page before use online launch."
+                    )
+                    self.widget_mgr.signal.enable_widget.emit(self.button_7)
+                    return
+                
                 player_name = launch_account.player_name
                 auth_uuid = launch_account.minecraft_uuid
                 access_token = launch_account.access_token

@@ -102,12 +102,14 @@ def find_instance_by_path(root, name: str) -> Any:
 class Plugin:
     def __init__(self, plugin_id: str, name: str, group: str, version: str, api_version_range: SpecifierSet,
                  entrypoint: str, path: Path,
-                 icon_path: Path | None = None, module_spec: ModuleSpec | None = None, description: str = ""):
+                 icon_path: Path | None = None, module_spec: ModuleSpec | None = None, description: str = "",
+                 tags: dict[str, str | Any] | None = None):
         self.id: str = plugin_id
         self.name: str = name
         self.group: str = group
         self.version: str = version
         self.description: str = description
+        self.tags: dict[str, str | Any] = {} if not tags else tags
 
         self.enabled: bool = False
         self._changing_state = False
@@ -135,6 +137,22 @@ class Plugin:
         """
         return self.entrypoint.rsplit(":", 1)[-1]
 
+    def set_tag(self, tag: str, value: str | Any):
+        if not isinstance(tag, str):
+            raise ValueError("Tag key must be string.")
+
+        self.tags[tag] = value
+
+    def get_tag(self, tag: str, default=None):
+        return self.tags.get(tag, default)
+
+    def update_tags(self, maps: dict[str ,str | Any]):
+        for k in maps.keys():
+            if not isinstance(k, str):
+                raise ValueError(f"Invaild tag key \"{k}\". Key must be string.")
+
+        self.tags.update(maps)
+            
 
 @dataclass(frozen=True)
 class PluginPatch:
@@ -238,7 +256,14 @@ class PluginManager(QObject):
             "error": details,
         })
 
-    def load_plugins_from_path(self, plugins_dir: Path, is_internal: bool=False):
+    def load_plugins_from_path(self, plugins_dir: Path,
+                                load_only: bool=False,
+                                custom_tags: dict[str, str | Any] | None=None):
+        """
+        Load existing plugins from provided plugins directory
+        :param plugins_dir:
+        :param load_only: Load plugins only without add them to plugin list
+        """
         try:
             plugins = [d for d in plugins_dir.iterdir() if d.is_dir()]
         except FileNotFoundError:
@@ -248,13 +273,56 @@ class PluginManager(QObject):
             self._show_error(message, e)
             return
 
+        if custom_tags:
+            if not isinstance(custom_tags, dict):
+                raise ValueError("Custom tags must be a dictionary.")
+            
+            for k in custom_tags.keys():
+                if not isinstance(k, str):
+                    raise ValueError(f"Invaild custom tag key \"{k}\". Key must be string.")
+
         for plugin_dir in plugins:
             plugin = self._load_plugin_config(plugin_dir)
 
             if plugin:
                 self.app.logger.debug(f"Loading plugin: {plugin.id}")
                 if self._init_plugin_entry(plugin):
-                    self.plugins.append(plugin)
+                    if not load_only:
+                        self.plugins.append(plugin)
+
+                    if custom_tags:
+                        plugin.update_tags(custom_tags)    
+
+    def enable_internal_plugins(self):
+        """
+        Enable plugins that loaded in internal directory
+        If the settings is default value (first use or config reset), enable
+         all internal plugins (add to "enabled" setting and enable plugin),
+         otherwise is enable internal plugins that is existing in the setting. (Considers
+         other plugins as disabled) 
+        """
+        try:
+            settings = self.app.settings_manager.get("plugins", PluginSettings)
+            is_default = bool(settings.is_plugin_warning_shown) == False
+            enabled = set(settings.enabled)
+        except Exception as e:
+            self._show_error(f"Failed to read plugin settings status: {e}", e)
+            self.signals.plugins_loaded.emit()
+            return
+
+        internals = [p for p in self.plugins if p.get_tag("internal") == True]
+
+        if is_default:
+            # Enable all internal plugins
+            for plugin in internals:
+                self.set_plugin_enabled(plugin, True)
+                self.app.logger.info(f"Internal plugin \"{plugin.id}\" is enabled by default.")
+        else:
+            # Enable plugins that existing in the "enabled" setting
+            enabled_plugins = [p for p in self.plugins if p.id in enabled]
+
+            for p in enabled_plugins:
+                self.set_plugin_enabled(p, True)      
 
     def load_plugins(self):
         if self._updating_plugin_state:
@@ -277,7 +345,12 @@ class PluginManager(QObject):
             return
 
         self.plugins.clear()
-        self.load_plugins_from_path(internal_dir, is_internal=True)
+        self.load_plugins_from_path(internal_dir,
+                                     custom_tags={
+                                         "internal": True
+                                     })
+        self.enable_internal_plugins()
+
         self.load_plugins_from_path(plugins_dir)
 
         for plugin in self.plugins:
@@ -326,6 +399,7 @@ class PluginManager(QObject):
         """Change runtime state and persist the user's preference after success."""
         if not isinstance(enabled, bool):
             raise TypeError("Plugin enabled state must be a bool.")
+        
         if self._updating_plugin_state or plugin.is_changing_state:
             return False
 
