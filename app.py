@@ -1,10 +1,10 @@
 import os
 import platform
-import sys
 import traceback
 from collections.abc import Mapping
+from copy import deepcopy
 from pathlib import Path
-from typing import Callable
+from typing import Callable, override
 
 from manager.plugins import PluginManager
 
@@ -13,25 +13,25 @@ try:
 except ModuleNotFoundError:  # Python 3.10
     import tomli as tomllib
 
-from PySide6.QtCore import QSize, QProcess
+from PySide6.QtCore import QEvent, QObject, QSize
 from PySide6.QtGui import QIcon, QPixmap, QPalette, QColor
-from PySide6.QtWidgets import QApplication, QStyle, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QStyle, QToolButton, QWidget
 
 from constant import LAUNCHER_VERSION
 from core_lib.common.exception import ConfigValidationError
 from core_lib.qt.hack import move_window_to_center, is_light_theme, \
     recolor_icon
 from core_lib.qt import messagebox
-from core_lib.i18n import TranslationManager
 from core_lib.launcher.object import Launcher as LauncherObject
 from manager.account import AccountManager
 from manager.game import GameManager
 from manager.profile import ProfileManager
 from manager.settings import SettingsManager
 from manager.settings_models import AccountSettings, AppearanceSettings, GeneralSettings, PluginSettings, PageBarSettings, GameSettings
-from manager.widgets import WidgetManager
+from manager.widgets import WidgetManager, TranslationManager
 from window import LauncherMainWindow
 
+DEFAULT_THEMES = {"system": "Follow system settings"}
 
 PALETTE_ROLES = {
     "window": QPalette.ColorRole.Window,
@@ -71,6 +71,7 @@ def get_official_launcher_game_dir() -> Path:
 class Launcher(QApplication, LauncherObject):
     def __init__(self, logger, log_capture_handler, custom_game_dir: Path, debug: bool = False):
         super().__init__()
+        self.installEventFilter(self)
         self._system_palette = QPalette(self.palette()) # theme
 
         # logger
@@ -120,7 +121,7 @@ class Launcher(QApplication, LauncherObject):
         self.main_window = LauncherMainWindow(
             app=self
         )
-        self.main_window.setGeometry(0, 0, 800, 600)
+        self.main_window.setGeometry(0, 0, 960, 760)
         move_window_to_center(self.main_window)
 
         # Set icon
@@ -132,6 +133,18 @@ class Launcher(QApplication, LauncherObject):
 
         # Load plugins
         self.register_plugin_apis()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        # Make QComboBox ignore wheel events when the dropdown is not opened.
+        if (
+            event.type() == QEvent.Type.Wheel
+            and isinstance(watched, QComboBox)
+            and not watched.view().isVisible()
+        ):
+            event.ignore()
+            return True
+
+        return super().eventFilter(watched, event)
 
     def register_plugin_apis(self):
         for manager in (self.settings_manager, self.profile_manager, self.account_manager,
@@ -147,6 +160,14 @@ class Launcher(QApplication, LauncherObject):
             "default_game_dir": Path(self.default_game_dir),
         })
         self.plugin_manager.register_api("launcher.app.tr_text", lambda text, **kwargs: self.tr_text(text, **kwargs))
+        self.plugin_manager.register_api("launcher.app.get_current_language", lambda: self.language)
+
+    def get_current_language(self) -> str:
+        return self.i18n.language or "en"
+
+    @property
+    def language(self) -> str:
+        return self.i18n.language or "en"
 
     def exec(self):
         # init managers
@@ -368,7 +389,8 @@ class Launcher(QApplication, LauncherObject):
 
     def available_themes(self) -> dict[str, str]:
         """Return valid theme IDs and their display names."""
-        themes = {"system": "Follow system settings"}
+        themes = deepcopy(DEFAULT_THEMES)
+
         for theme_id, directory in self._theme_packages().items():
             try:
                 name = self._read_theme_manifest(directory / "theme.toml")
@@ -378,6 +400,7 @@ class Launcher(QApplication, LauncherObject):
                 self.logger.warning("Ignoring invalid theme %s: %s", directory, error)
                 continue
             themes[theme_id] = name
+
         return themes
 
     def apply_theme(self, theme: str | None = None) -> None:

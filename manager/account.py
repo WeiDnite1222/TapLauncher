@@ -103,6 +103,7 @@ class AccountLoginStatus:
     success: bool
     access_token_is_valid: bool
     error: str | None
+    is_offline: bool
 
 @dataclass(frozen=True)
 class UpdateAccountRequest:
@@ -1373,6 +1374,13 @@ class AccountManager(QObject):
         if self.login_worker is not None:
             self.login_worker.cancel()
 
+    def is_offline_account(self, account_id: str) -> None | bool:
+        acc = self.get_account(account_id)
+        if not acc:
+            return None
+
+        return acc.account_type == "offline"
+
     @Slot(str)
     def _start_login_status_check(self, account_id: str):
         if account_id in self._login_status_jobs:
@@ -1388,6 +1396,19 @@ class AccountManager(QObject):
                     success=False,
                     access_token_is_valid=False,
                     error="Account does not exist.",
+                ),
+            )
+            return
+
+        # Just return if account is offline
+        if self.is_offline_account(account_id):
+            self.login_status_checked.emit(
+                account_id,
+                AccountLoginStatus(
+                    success=True,
+                    access_token_is_valid=False,
+                    is_offline=True,
+                    error=None,
                 ),
             )
             return

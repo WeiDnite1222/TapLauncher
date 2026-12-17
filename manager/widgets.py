@@ -1,7 +1,13 @@
+from __future__ import annotations
+
 import queue
 import threading
+from typing import override
 
 from PySide6.QtCore import QObject, Signal
+
+from core_lib.common.i18n import GlobalTranslationManager
+
 
 class SignalTransferItem:
     def __init__(self):
@@ -64,3 +70,20 @@ class WidgetManager(QObject):
         disable_widget = Signal(object)
         askyesno = Signal(object)
         ask_for_path = Signal(object)
+
+
+class TranslationManager(GlobalTranslationManager, QObject):
+    """
+    Qt flavor translation manager for the launcher!
+    """
+
+    language_changed = Signal(str)
+
+    @override
+    def set_language(self, language: str, *, emit: bool = True) -> bool:
+        changed = super().set_language(language)
+
+        if emit and changed:
+            self.language_changed.emit(self.language)
+
+        return changed

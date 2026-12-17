@@ -370,6 +370,12 @@ class ManageProfilePage(QWidget):
         self.editor.show()
         self.selected_profile_changed.emit(detail)
 
+    def get_selected_profile(self) -> ProfileSummary | None:
+        if not self.selected_profile_id:
+            return None
+
+        return self.profile_manager.get_profile(self.selected_profile_id)
+
     def _select_version(self, version_id: str) -> None:
         for index in range(self.version_dropdown.count()):
             data = self.version_dropdown.itemData(index)
@@ -554,13 +560,13 @@ class ManageProfilePage(QWidget):
         if answer == QMessageBox.StandardButton.Yes:
             self.profile_manager.remove_profile(profile_id)
 
-    def add_page(self, page_name: str, page: QScrollArea) -> Callable[[], None]:
+    def add_page(self, page_name: str, page: QScrollArea | QWidget) -> Callable[[], None]:
         """Add a plugin tab and return an idempotent cleanup callback."""
         if not isinstance(page_name, str) or not page_name.strip():
             raise ValueError("Invalid page name")
 
-        if not isinstance(page, QScrollArea):
-            raise ValueError("Page must be a QScrollArea")
+        if not isinstance(page, QScrollArea | QWidget):
+            raise ValueError("Page must be a QScrollArea or QWidget")
 
         if page_name in self._tabs:
             raise ValueError("Page name already exists")
@@ -595,13 +601,16 @@ class ManageProfilePage(QWidget):
         plugin_manager.register_api("launcher.manage_profile_page.remove_page", self.remove_page)
         plugin_manager.register_api("launcher.manage_profile_page.subscribe_profile", self.subscribe_profile)
         plugin_manager.register_api("launcher.manage_profile_page.add_action", self.add_plugin_action)
+        plugin_manager.register_api("launcher.manage_profile_page.get_selected_profile", self.get_selected_profile)
 
     def add_plugin_action(self, text: str, callback: Callable) -> Callable[[], None]:
         """Add an editor action and return an idempotent cleanup callback."""
         if not isinstance(text, str) or not text.strip():
             raise ValueError("Invalid action text")
+
         if not callable(callback):
             raise TypeError("Action callback must be callable")
+
         button = QPushButton(text, self.editor)
         button.clicked.connect(lambda: callback())
         self.plugin_actions.insertWidget(self.plugin_actions.count() - 1, button)

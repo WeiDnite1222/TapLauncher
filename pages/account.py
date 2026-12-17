@@ -500,7 +500,7 @@ class AccountPage(QWidget):
                 widget.status_label.setText(
                     self.app.tr_text("Signed in")
                 )
-            else:
+            elif not status.is_offline:
                 widget.status_label.setText(
                     self.app.tr_text("Expired")
                 )
@@ -515,6 +515,8 @@ class AccountPage(QWidget):
                 "{account} is currently signed in.",
                 account=account.display_name,
             )
+        elif status.is_offline:
+            message = self.app.tr_text("Offline account does not support login check.")
         else:
             message = self.app.tr_text(
                 "{account}'s session has expired.",

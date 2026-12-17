@@ -1,0 +1,15 @@
+group = "net.wei"
+id = "modrinth-client"
+name = "Modrinth Client"
+version = "1.0.0"
+api_version = ">=0.0.4"
+entrypoint = "__init__.py:setup"
+description = """
+Client to download mods, resource packs, modpacks and more things from Modrinth.
+
+Credits:
+
+Modrinth - Source of all projects that this client download from.
+portion - Use in check version support range.
+"""
+icon = "icon.png"

@@ -9,7 +9,8 @@ from requests.exceptions import HTTPError
 import core_lib
 from core_lib.common.exception import AccountException, AuthenticationException
 from core_lib.game.authentication import auth_exception_handler
-from core_lib.i18n import TranslationManager, translate
+from core_lib.common.i18n import translate
+from manager.widgets import TranslationManager
 
 CATALOG_DIR = Path(__file__).parents[1] / "resources" / "translations"
 

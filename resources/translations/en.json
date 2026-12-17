@@ -86,6 +86,7 @@
   "Account status": "Account status",
   "Accounts": "Accounts",
   "Add Account": "Add Account",
+  "Offline account does not support login check.": "Offline account does not support login check.",
   "Add Modded Version": "Add Modded Version",
   "Add Version": "Add Version",
   "Added version {version_id}.": "Added version {version_id}.",

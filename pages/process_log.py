@@ -63,7 +63,7 @@ class ProcessLogWindow(QMainWindow):
         self._trimmed_line_count = 0
         self._stderr_lines: deque[str] = deque(maxlen=500)
 
-        self.setWindowTitle(self.app.tr_text(title))
+        self.setWindowTitle(title)
         self.resize(700, 720)
 
         container = QWidget(self)
@@ -72,6 +72,9 @@ class ProcessLogWindow(QMainWindow):
 
         layout.setContentsMargins(0, 0, 0, 0)
         controls.setContentsMargins(8, 8, 8, 0)
+
+        # Leave this for plugin developers to add custom controls
+        self.custom_controls_layout = QHBoxLayout()
 
         self.status_label = QLabel(self.app.tr_text("Running (PID {pid})", pid=process.pid))
         self.kill_button = QPushButton(self.app.tr_text("Kill Process"))
@@ -87,6 +90,7 @@ class ProcessLogWindow(QMainWindow):
 
         controls.addWidget(self.status_label)
         controls.addStretch()
+        controls.addLayout(self.custom_controls_layout)
         controls.addWidget(self.save_log_button)
         controls.addWidget(self.kill_button)
         layout.addLayout(controls)

@@ -81,6 +81,28 @@ To create a variant, create a folder to `<work-dir>/data/themes/<your-theme-id>`
 and QSS files. Restart the launcher to discover the new theme. You can copy the built-in theme folder as the reference.
 Missing QSS files use the default styles. See the [custom theme guide](resources/themes/README.md) for details.
 
+### Internal Plugins
+
+Launcher provides three default plugins, `PrettyLog`, `OfflineSupport` and `Modrinth Client`.
+
+#### PrettyLog
+
+A plugin that provides a pretty log viewer. Default log output is just plain text with no colors.
+This plugin categorizes the client log output to multiple log categories and gives them different colors.
+
+#### OfflineSupport
+
+> [!IMPORTANT]
+> We will not give user that did not have a valid copy of the Minecraft. Because it **will break** the EULA. 
+> The plugin will check if there is a Microsoft account is existing in the account list. And you **should
+> not** bypass this feature due to any reason.
+
+Brining offline support to the launcher.
+
+#### Modrinth Client
+
+Download mods, resource packs, and more types of projects from Modrinth in Launcher.
+
 ## Screenshots
 
 A quick look at the launcher's main pages and profile workflow.
@@ -243,6 +265,6 @@ refresh tokens, and sign-in codes before sharing logs.
 - [ ] Design the home page.
 - [X] Add more custom settings.
 - [ ] Add a usage guide.
-- [ ] Add download mod from third party website support.
+- [X] Add download mod from third party website support.
 - [ ] Design a new icon to replace the current one (looks horrible).
 

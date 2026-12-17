@@ -1,0 +1,12 @@
+QMainWindow {
+    spacing: 0;
+}
+
+QPlainTextEdit {
+    background-color: #0f0f10;
+    color: #e5e5e5;
+    font-family: Consolas;
+    font-size: 10pt;
+}
+
+/* Inherit the square scrollbars from this theme's application stylesheet. */

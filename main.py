@@ -72,7 +72,7 @@ def main():
     if work_dir is None:
         if debug:
             # Use working directory if launcher is in debug mode
-            work_dir = os.getcwd()
+            work_dir = Path(os.getcwd()).resolve()
         else:
             try:
                 # Use user application data directory
@@ -83,8 +83,9 @@ def main():
                 show_error("Unable to get application directory. Try specifying 'work_dir' argument.")
                 sys.exit(-1)
     else:
+        work_dir = Path(work_dir).resolve()
         # check workdir
-        if not os.path.exists(work_dir) or not os.path.isdir(work_dir):
+        if not work_dir.exists() or not work_dir.is_dir():
             logger.error("Work directory '%s' does not exist." % work_dir)
             show_error(f"Specified work directory \"{work_dir}\" does not exist or is not a directory.")
             sys.exit(-1)
@@ -93,6 +94,8 @@ def main():
 
     if game_dir is None:
         game_dir = Path(work_dir, "game")
+    else:
+        game_dir = Path(game_dir).resolve()
 
     game_dir.mkdir(exist_ok=True)
 

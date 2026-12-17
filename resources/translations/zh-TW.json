@@ -90,6 +90,7 @@
   "Account status": "帳號狀態",
   "Accounts": "帳號",
   "Add Account": "新增帳號",
+  "Offline account does not support login check.": "離線帳號不支援登入檢查功能。",
   "Add Modded Version": "新增模組載入器版本",
   "Add Version": "新增版本",
   "Added version {version_id}.": "新增版本 {version_id} 。",

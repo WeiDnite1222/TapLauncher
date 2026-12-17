@@ -45,6 +45,12 @@ class ProfileDetail(ProfileSummary):
     resolution: tuple[int, int] | None
     created: datetime
 
+@dataclass(frozen=True, slots=True)
+class ProfileEnvironment:
+    profile_id: str
+    version_id: str
+    loader: str | None
+    profile_dir: Path
 
 @dataclass(frozen=True)
 class CreateProfileRequest:
@@ -55,6 +61,7 @@ class CreateProfileRequest:
     java_args: str = ""
     icon: str = ""
     resolution: tuple[int, int] | None = None
+
 class _Profile_UnsetType:
     pass
 
@@ -128,6 +135,7 @@ class ProfileManager(QObject):
     def register_plugin_apis(self, plugin_manager):
         plugin_manager.register_api("launcher.profiles.list", self.list_profiles)
         plugin_manager.register_api("launcher.profiles.get", self.get_profile)
+        plugin_manager.register_api("launcher.profiles.profile_dir", self.get_profile_dir)
         plugin_manager.register_api("launcher.profiles.contains", self.contains)
         plugin_manager.register_api("launcher.profiles.current_id", self.get_current_profile_id)
         plugin_manager.register_api("launcher.profiles.set_current", self.set_current_profile)
@@ -322,6 +330,18 @@ class ProfileManager(QObject):
             resolution=resolution,
             created=profile.created,
         )
+
+    def get_profile_dir(self, profile_id: str):
+        if not self.contains(profile_id):
+            return None
+
+        detail = self.get_profile(profile_id)
+        profile_dir = detail.game_dir
+
+        if not profile_dir:
+            profile_dir = self.app.game_dir
+
+        return profile_dir
 
     def contains(self, profile_id: str, show_error: bool=False) -> bool:
         result =  is_profile_exists(self.profiles, profile_id)

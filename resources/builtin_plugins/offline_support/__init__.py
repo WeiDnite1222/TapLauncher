@@ -5,8 +5,7 @@ from collections.abc import Callable, Iterable
 
 from PySide6.QtWidgets import QInputDialog, QPushButton
 
-from TapLauncher import PluginContext
-from manager.account import AccountSummary, CreateAccountRequest
+from TapLauncher import PluginContext, core, AccountSummary, CreateAccountRequest
 
 MSA_ACCOUNT_TYPE = "msa"
 OFFLINE_ACCOUNT_TYPE = "offline"
@@ -34,48 +33,69 @@ def build_offline_account_request(username: str) -> CreateAccountRequest:
     )
 
 
-def create_add_offline_handler(account_manager, context: PluginContext) -> Callable[[], None]:
+def create_add_offline_handler(
+    account_manager,
+    context: PluginContext,
+    tr: Callable[..., str] = str.format,
+) -> Callable[[], None]:
     def add_offline() -> None:
         if not has_msa_account(account_manager.list_accounts()):
-            context.show_error("Add a Microsoft account before creating an offline account.")
+            # User must have a legal copy of the Minecraft to download game resources.
+            context.show_error(tr("Add a Microsoft account before creating an offline account."))
             return
 
         username, accepted = QInputDialog.getText(
             None,
-            "Add Offline Account",
-            "Account Name",
+            tr("Add Offline Account"),
+            tr("Account Name"),
         )
         username = username.strip()
         if not accepted:
             return
         if not username:
-            context.show_error("Offline account name cannot be empty.")
+            context.show_error(tr("Offline account name cannot be empty."))
             return
 
         account_id = account_manager.create_account(build_offline_account_request(username))
         if account_id:
-            context.show_info(f"Offline account {username} created")
+            context.show_info(tr("Offline account {username} created", username=username))
 
     return add_offline
 
 
 def setup(context: PluginContext) -> None:
+    get_current_language = context.get_api("launcher.app.get_current_language")
+    translator = core.BaseTranslationManager(
+        context.plugin_dir / "translations",
+        get_current_language(),
+    )
+    tr = translator.translate
+
+    # Get apis that provided by accoutn manager
     account_manager = context.get_instance("account_manager")
     account_page = context.get_instance("main_window.account_page")
-
     if not callable(getattr(account_manager, "list_accounts", None)) or not callable(
         getattr(account_manager, "create_account", None)
     ):
-        context.logger.error("AccountManager not found")
+        context.logger.error(tr("AccountManager not found"))
         return
 
-    add_offline = create_add_offline_handler(account_manager, context)
+    add_offline = create_add_offline_handler(account_manager, context, tr)
     context.patch.set("main_window.account_page", "add_offline", add_offline)
 
-    add_offline_button = QPushButton("Add Offline Account", account_page)
+    add_offline_button = QPushButton(tr("Add Offline Account"), account_page)
     account_page.right_layout.insertWidget(
         max(0, account_page.right_layout.count() - 1),
         add_offline_button,
     )
     add_offline_button.clicked.connect(add_offline)
     context.on_cleanup(add_offline_button.deleteLater)
+
+    def apply_new_language(language: str) -> None:
+        translator.set_language(language)
+        add_offline_button.setText(tr("Add Offline Account"))
+
+    launcher_i18n = context.get_instance("i18n")
+    if launcher_i18n:
+        launcher_i18n.language_changed.connect(apply_new_language)
+        context.on_cleanup(lambda: launcher_i18n.language_changed.disconnect(apply_new_language))

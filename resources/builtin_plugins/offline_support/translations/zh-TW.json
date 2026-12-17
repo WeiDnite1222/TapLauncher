@@ -1,0 +1,8 @@
+{
+  "Account Name": "帳號名稱",
+  "AccountManager not found": "找不到帳號管理器",
+  "Add a Microsoft account before creating an offline account.": "請先新增 Microsoft 帳號，再建立離線帳號。",
+  "Add Offline Account": "新增離線帳號",
+  "Offline account name cannot be empty.": "離線帳號名稱不可留空。",
+  "Offline account {username} created": "已建立離線帳號「{username}」"
+}

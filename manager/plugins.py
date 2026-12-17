@@ -12,7 +12,6 @@ from hashlib import sha256
 from importlib.machinery import ModuleSpec
 from importlib.util import spec_from_file_location
 from logging import Logger
-from optparse import Option
 from pathlib import Path
 from typing import Callable, Any, Protocol
 
@@ -168,6 +167,7 @@ class GetInstance(Protocol):
 
 @dataclass(frozen=True)
 class PluginContext:
+    version: str
     api_version: str
     plugin_id: str
     plugin_dir: Path
@@ -228,6 +228,7 @@ class PluginManager(QObject):
         self.app = app
         self.widget_manager = app.widget_manager
         self.plugins: list[Plugin] = []
+        self.initiated = False
         self._apis: dict[str, Callable] = {}
         self._updating_plugin_state = False
         self._hooks: dict[str, PluginHook] = {}
@@ -285,13 +286,12 @@ class PluginManager(QObject):
             plugin = self._load_plugin_config(plugin_dir)
 
             if plugin:
-                self.app.logger.debug(f"Loading plugin: {plugin.id}")
-                if self._init_plugin_entry(plugin):
-                    if not load_only:
-                        self.plugins.append(plugin)
+                self.app.logger.debug(f"Loaded plugin: {plugin.id}")
+                if not load_only:
+                    self.plugins.append(plugin)
 
-                    if custom_tags:
-                        plugin.update_tags(custom_tags)    
+                if custom_tags:
+                    plugin.update_tags(custom_tags)
 
     def enable_internal_plugins(self):
         """
@@ -412,14 +412,17 @@ class PluginManager(QObject):
             previous_settings = settings_manager.get("plugins", PluginSettings).model_copy(deep=True)
             plugin_id = f"{plugin.group}:{plugin.id}"
             success = self.enable_plugin(plugin) if enabled else self.disable_plugin(plugin)
+
             if not success:
                 return False
+
             if (plugin_id in previous_settings.enabled) == enabled:
                 return True
 
             enabled_ids = [value for value in previous_settings.enabled if value != plugin_id]
             if enabled:
                 enabled_ids.append(plugin_id)
+
             updated_settings = previous_settings.model_copy(update={"enabled": enabled_ids})
             settings_manager.set("plugins", updated_settings)
             settings_changed = True
@@ -428,12 +431,14 @@ class PluginManager(QObject):
         except Exception as e:
             if settings_changed:
                 self.app.settings_manager.set("plugins", previous_settings)
+
             # Keep runtime and stored preference consistent if writing fails.
             if plugin.enabled != was_enabled:
                 if was_enabled:
                     self.enable_plugin(plugin)
                 else:
                     self.disable_plugin(plugin)
+
             self._show_error(f"Failed to save enabled state for plugin: {plugin.id}\n{e}", e)
             return False
         finally:
@@ -443,13 +448,18 @@ class PluginManager(QObject):
     def enable_plugin(self, plugin: Plugin) -> bool:
         if plugin._changing_state:
             return False
+
         if plugin.enabled:
             return True
+
+        if not self.initiated and not self._init_plugin_entry(plugin):
+            return False
 
         plugin._changing_state = True
         try:
             if not self._cleanup_plugin(plugin):
                 return False
+
             entry: Callable[[PluginContext], None] | None = plugin.entry
             if not entry or not callable(entry):
                 raise ValueError("Plugin entry has not been initialized.")
@@ -500,6 +510,7 @@ class PluginManager(QObject):
         data_dir.mkdir(parents=True, exist_ok=True)
 
         return PluginContext(
+            version=plugin.version,
             plugin_id=plugin_id,
             plugin_dir=plugin.path,
             data_dir=data_dir,

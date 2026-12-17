@@ -18,7 +18,7 @@ from PySide6.QtCore import QObject, Signal
 
 from constant import CLIENT_ID, LAUNCHER_VERSION
 from core_lib.common.common import FileObject, download_multiple_files
-from core_lib.common.exception import JavaRuntimeException, LoaderInstallError
+from core_lib.common.exception import JavaRuntimeException, LoaderInstallError, LauncherException
 from core_lib.game.argument import ArgumentMappings, generate_launch_command
 from core_lib.game.asset import check_assets_exist, download_assets, find_correct_assets_dir
 from core_lib.game.library_core import check_full_libraries_exists, download_full_libraries, generate_classpath
@@ -66,7 +66,7 @@ class ManifestManager:
     def get_specific_version_manifest_path(self, target_version: str) -> Path | None:
         return Path(self.app.game_dir, "versions", target_version, f"{target_version}.json")
 
-    def _manifest_rebuild_text(self, text: str, **values) -> str:
+    def _manifest_text(self, text: str, **values) -> str:
         translate = getattr(self.app, "tr_text", None)
         return translate(text, **values) if callable(translate) else text.format(**values)
 
@@ -113,15 +113,15 @@ class ManifestManager:
                     return self._read_cached_version_manifest(version_id)
 
                 request = AskForRequest(
-                    self._manifest_rebuild_text("Missing version manifest"),
-                    self._manifest_rebuild_text(
+                    self._manifest_text("Missing version manifest"),
+                    self._manifest_text(
                         "The manifest for version {version} is missing. Rebuild it now?", version=version_id,
                     ),
                 )
                 request.details = str(path)
                 self.widget_mgr.signal.askyesno.emit(request)
                 if not request.wait(120):
-                    self.widget_mgr.signal.show_error_message.emit(self._manifest_rebuild_text(
+                    self.widget_mgr.signal.show_error_message.emit(self._manifest_text(
                         "Timed out while waiting to rebuild the version manifest."
                     ))
                     return None
@@ -146,14 +146,14 @@ class ManifestManager:
                 if any(item.get("id") == version_id for item in root_manifest.get("versions", [])):
                     return self.get_cached_version_manifest(version_id)
 
-                self.widget_mgr.signal.show_error_message.emit(self._manifest_rebuild_text(
+                self.widget_mgr.signal.show_error_message.emit(self._manifest_text(
                     "No valid backup is available for {version}. Reinstall this mod-loader version "
                     "or restore its custom manifest, then try launching again.", version=version_id,
                 ))
                 return None
             except Exception as exc:
                 self.app.logger.exception("Unable to rebuild version manifest %s", version_id)
-                self.widget_mgr.signal.show_error_message.emit(self._manifest_rebuild_text(
+                self.widget_mgr.signal.show_error_message.emit(self._manifest_text(
                     "Unable to rebuild the manifest for {version}: {error}", version=version_id, error=str(exc),
                 ))
                 return None
@@ -412,7 +412,26 @@ class ManifestManager:
             is_snapshot=version_id == "latest-snapshot",
         )
 
-    def list_available_profile_versions(self) -> list[AvailableVersion]:
+    def get_version_environment(self, version_id: str) -> tuple[str, str | None] | None:
+        """
+        Resolve version id to get its client version id and loader name
+        :param version_id:
+        :return:
+            client_version_id, loader_name
+        """
+        target = self.resolve_version_alias(version_id)
+        if not target:
+            return None
+
+        resolved = self.resolve_manifest(target)
+        if resolved is None:
+            return None
+
+        return resolved.client_version_id, detect_loader_name(resolved.manifest)
+
+    def list_available_profile_versions(self,
+                                        vanilla_only: bool=False,
+                                        show_latest_version_id: bool = False) -> list[AvailableVersion]:
         result: list[AvailableVersion] = []
         root_manifest = self.get_cached_version_manifest()
         vanilla_ids: set[str] = set()
@@ -435,10 +454,29 @@ class ManifestManager:
 
         # Official launcher aliases are valid vanilla profile versions too.
         for alias_id, alias in LATEST_VERSION_ALIASES.items():
+            try:
+                resolved = get_latest_version(
+                    root_manifest, is_snapshot=alias_id == "latest-snapshot",
+                ) if root_manifest else None
+            except LauncherException as e:
+                self.widget_mgr.signal.show_and_print_error_message.emit(
+                    {
+                        "error": e,
+                        "title": self._manifest_text("Unable to resolve version alias"),
+                        "message": self._manifest_text(
+                            'Unable to resolve version alias "{alias_id}". '
+                            "It will be omitted from the version list.",
+                            alias_id=alias_id,
+                        ),
+                    }
+                )
+                continue
+
+            suffix = f" ({resolved})" if show_latest_version_id else ""
             result.append(
                 AvailableVersion(
                     id=alias_id,
-                    display_name=alias.get("displayName", alias_id),
+                    display_name=alias.get("displayName", alias_id)+suffix,
                     version_type=(
                         "snapshot" if alias_id == "latest-snapshot" else "release"
                     ),
@@ -446,35 +484,36 @@ class ManifestManager:
                 )
             )
 
-        # Locally created modded and custom versions.
-        versions_dir = Path(self.app.game_dir, "versions")
+        if not vanilla_only:
+            # Locally created modded and custom versions.
+            versions_dir = Path(self.app.game_dir, "versions")
 
-        for manifest_path in versions_dir.glob("*/*.json"):
-            try:
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as exc:
-                self.app.logger.warning(
-                    f"Unable to read local version manifest {manifest_path}: {exc}"
+            for manifest_path in versions_dir.glob("*/*.json"):
+                try:
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    self.app.logger.warning(
+                        f"Unable to read local version manifest {manifest_path}: {exc}"
+                    )
+                    continue
+
+                version_id = manifest.get("id")
+                if not version_id or version_id in vanilla_ids:
+                    continue
+
+                inherits_from = manifest.get("inheritsFrom", None)
+                result.append(
+                    AvailableVersion(
+                        id=version_id,
+                        display_name=(
+                            f"{version_id} - Minecraft {inherits_from}"
+                            if inherits_from else version_id
+                        ),
+                        version_type=manifest.get("type") or "custom",
+                        source="modded" if inherits_from else "custom",
+                        inherits_from=inherits_from,
+                    )
                 )
-                continue
-
-            version_id = manifest.get("id")
-            if not version_id or version_id in vanilla_ids:
-                continue
-
-            inherits_from = manifest.get("inheritsFrom")
-            result.append(
-                AvailableVersion(
-                    id=version_id,
-                    display_name=(
-                        f"{version_id} - Minecraft {inherits_from}"
-                        if inherits_from else version_id
-                    ),
-                    version_type=manifest.get("type") or "custom",
-                    source="modded" if inherits_from else "custom",
-                    inherits_from=inherits_from,
-                )
-            )
 
         # Keep the first entry for each ID. The root manifest takes precedence
         # over locally cached copies of vanilla manifests.
@@ -1370,9 +1409,10 @@ class LaunchManager:
             java_major_version = java_version.get("majorVersion")
 
             # Game paths
-            core_file_path = Path(self.app.game_dir, "versions", client_version_id, f"{client_version_id}.jar")
-            natives_dir = Path(self.app.game_dir, "versions", version_id, "natives")
-            libraries_dir = Path(self.app.game_dir, "libraries")
+            game_root = Path(self.app.game_dir).resolve()
+            core_file_path = game_root / "versions" / client_version_id / f"{client_version_id}.jar"
+            natives_dir = game_root / "versions" / version_id / "natives"
+            libraries_dir = game_root / "libraries"
 
             game_dir = profile.game_dir
 
@@ -1696,6 +1736,8 @@ class GameManager(QObject):
         from pages.process_log import process_log_output, create_process_log_widget
 
         plugin_manager.register_api("launcher.game.versions.list", self.manifest.list_available_profile_versions)
+        plugin_manager.register_api("launcher.game.versions.resolve", self.manifest.resolve_version_alias)
+        plugin_manager.register_api("launcher.game.versions.get_environment", self.manifest.get_version_environment)
         plugin_manager.register_api("launcher.game.java.list", self.java.list_runtimes)
         plugin_manager.register_api("launcher.game.is_profile_running", self.launch.is_profile_running)
         plugin_manager.register_api("launcher.game.launch", self.launch.launch)

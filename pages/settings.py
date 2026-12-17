@@ -344,7 +344,7 @@ class SettingsPage(QWidget):
         page.add_section_title(tr("Theme"))
         self.theme_combo = QComboBox()
         for theme_id, name in self.app.available_themes().items():
-            self.theme_combo.addItem(tr(name), theme_id)
+            self.theme_combo.addItem(name, theme_id)
 
         index = self.theme_combo.findData(current.theme)
         self.theme_combo.setCurrentIndex(max(index, 0))

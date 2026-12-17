@@ -9,11 +9,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QImage, QColor, QMovie
 from PySide6.QtWidgets import QApplication
 
-from core_lib.i18n import TranslationManager
 from manager.plugins import Plugin, PluginManager
 from manager.settings import SettingsManager
 from manager.settings_models import PluginSettings
-from manager.widgets import WidgetManager
+from manager.widgets import WidgetManager, TranslationManager
 from pages.plugins import PluginsDialog
 
 

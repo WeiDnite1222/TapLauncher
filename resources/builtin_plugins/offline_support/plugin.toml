@@ -4,4 +4,9 @@ name = "Offline Support"
 version = "1.1.0"
 api_version = ">=0.0.3"
 entrypoint = "__init__.py:setup"
-description = "Adds offline accounts after at least one Microsoft account is signed in."
+description = """
+Adds offline accounts after at least one Microsoft account is signed in.
+
+PLEASE DO NOT USE THIS PLUGIN FOR PIRACY USAGE.
+"""
+icon = "icon.png"
